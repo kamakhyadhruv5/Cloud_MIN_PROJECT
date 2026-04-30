@@ -1,3 +1,4 @@
+require('dotenv').config();
 const express    = require('express');
 const bodyParser = require('body-parser');
 const os         = require('os');
@@ -7,6 +8,8 @@ const mongoose   = require('mongoose');
 const session    = require('express-session');
 const User = require('./models/userModel');
 const app = express();
+
+app.set('trust proxy', 1);
 
 // ── Middleware ───────────────────────────────────────────
 app.use(bodyParser.urlencoded({ extended: true }));
@@ -24,7 +27,7 @@ app.use(session({
   cookie: {
     // secure:true requires HTTPS — set false for HTTP localhost/dev
     // In production behind an HTTPS load balancer, set to true and use app.set('trust proxy', 1)
-    secure:  false,
+    secure: process.env.NODE_ENV === 'production',
     httpOnly: true,
     maxAge:   24 * 60 * 60 * 1000, // 24 hours
     sameSite: 'lax',
@@ -44,7 +47,7 @@ const PORT        = process.env.PORT        || 3000;
 const SERVER_NAME = process.env.SERVER_NAME || 'Server';
 const ENV         = process.env.NODE_ENV    || 'production';
 
-const MONGO_URI = process.env.MONGO_URI || 'mongodb://kscs7755_db_user:Z7JuEBigSxVt65FG@ac-votpwb1-shard-00-00.jkismd9.mongodb.net:27017,ac-votpwb1-shard-00-01.jkismd9.mongodb.net:27017,ac-votpwb1-shard-00-02.jkismd9.mongodb.net:27017/cloudproject?ssl=true&replicaSet=atlas-qx79as-shard-0&authSource=admin&retryWrites=true&w=majority&appName=Cluster0';
+const MONGO_URI = process.env.MONGO_URI;
 
 
 function resolveRegion(env, regionEnv) {
@@ -153,6 +156,9 @@ app.get('/api/stats', requireAuth, async (req, res) => {
       getDiskUsage(),
       getNetworkBytes(),
     ]);
+    const ip =
+  req.headers['x-forwarded-for']?.split(',')[0] ||
+  req.socket.remoteAddress;
 
     const mem = getMemUsage();
 
@@ -197,6 +203,7 @@ app.get('/api/stats', requireAuth, async (req, res) => {
       region:    REGION,
       env:       ENV,
       server:    SERVER_NAME,
+      ip: ip
     });
   } catch (e) {
     res.status(500).json({ error: e.message });
@@ -207,7 +214,7 @@ app.get('/api/stats', requireAuth, async (req, res) => {
 app.get('/', (req, res) => {
   // Already logged in → go straight to dashboard
   if (req.session && req.session.userId) {
-    return res.redirect(`/dashboard/${encodeURIComponent(req.session.username)}`);
+    return res.redirect('/dashboard');
   }
   res.render('login', { error: null, success: null, tab: 'login' });
 });
@@ -357,9 +364,12 @@ app.post('/login', async (req, res) => {
   }
 });
 
+// ── GET /logout ───────────────────────────────────────────
+app.get('/logout', (req, res) => {
+  req.session.destroy(() => res.redirect('/'));
+});
 
-//
-
+// ── Dashboard ─────────────────────────────────────────────
 app.get('/dashboard', (req, res) => {
   if (!req.session || !req.session.userId) {
     return res.redirect('/');
@@ -374,31 +384,14 @@ app.get('/dashboard', (req, res) => {
   });
 });
 
-// ── GET /logout ───────────────────────────────────────────
-app.get('/logout', (req, res) => {
-  req.session.destroy(() => res.redirect('/'));
-});
-
-// ── Dashboard ─────────────────────────────────────────────
-app.get('/dashboard/:user', requireAuth, (req, res) => {
-  res.render('dashboard', {
-    user:    decodeURIComponent(req.params.user),
-    server:  SERVER_NAME,
-    region:  REGION,
-    env:     ENV,
-    version: BUILD_VERSION,
-  });
-});
-
-// ── Social auth placeholders ──────────────────────────────
+// Google
 app.get('/auth/google', (req, res) => {
-  // TODO: replace with real passport-google-oauth20
-  res.redirect('/dashboard/GoogleUser');
+  res.redirect('/dashboard');
 });
 
+// GitHub
 app.get('/auth/github', (req, res) => {
-  // TODO: replace with real passport-github2
-  res.redirect('/dashboard/GitHubUser');
+  res.redirect('/dashboard');
 });
 
 // ── Health check ──────────────────────────────────────────
@@ -412,7 +405,7 @@ app.get('/health', (req, res) => {
 });
 
 // ── Start ─────────────────────────────────────────────────
-app.listen(PORT, () => {
+app.listen(PORT, '0.0.0.0', () => {
   console.log(`[config] ENV=${ENV} | REGION=${REGION} | SERVER=${SERVER_NAME}`);
-  console.log(`${SERVER_NAME} running on http://localhost:${PORT}`);
+  console.log(`${SERVER_NAME} running on port ${PORT}`);
 });

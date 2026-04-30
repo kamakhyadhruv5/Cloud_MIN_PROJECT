@@ -440,12 +440,12 @@ footer b{color:var(--teal);font-weight:600}
     </div>
 
   </main>
-
-  <footer>
-    Handled by <b><%= server %></b> &nbsp;·&nbsp;
-    Region: <b id="f-region">–</b> &nbsp;·&nbsp;
-    Cloud MIN &nbsp;<b id="f-version">–</b>
-  </footer>
+<footer>
+Handled by <b><%= server %></b> &nbsp;&nbsp;
+Region: <b id="f-region">–</b> &nbsp;&nbsp;
+IP: <b id="f-ip">–</b> &nbsp;&nbsp;
+Cloud MIN <b id="f-version">–</b>
+</footer>
 
 </div><!-- /app -->
 
@@ -623,9 +623,15 @@ setInterval(animateLoadBars, 2500);
 ───────────────────────────────────────────── */
 async function fetchStats(){
   try {
-    const res = await fetch('/api/stats', { credentials: 'same-origin' });
+    const controller = new AbortController();
+setTimeout(() => controller.abort(), 3000);
+
+const res = await fetch('/api/stats', {
+  credentials: 'same-origin',
+  signal: controller.signal
+});
     if(res.status === 401){
-      window.location.href = '/';
+      window.location.href = '/login';
       return;
     }
     if(!res.ok) throw new Error('HTTP ' + res.status);
@@ -663,6 +669,7 @@ async function fetchStats(){
     setRow('row-region',  'd-region',  d.region);
     setRow('row-version', 'd-version', d.version);
     if(isValid(d.region))  setText('f-region',  d.region);
+    if(isValid(d.ip)) setText('f-ip', d.ip);
     if(isValid(d.version)) setText('f-version', d.version);
 
     /* CPU Detail */
